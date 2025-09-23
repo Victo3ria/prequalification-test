@@ -19,6 +19,8 @@ class Application extends Model
         'contactPerson',
         'email',
         'category',
+        'document_path',
+        'status',
     ];
 
     /**

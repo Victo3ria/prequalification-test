@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->string('companyName');
             $table->string('contactPerson');
-            $table->string('email');
+            $table->string('email')->unique();
             $table->string('category');
             $table->string('document_path')->nullable();
             $table->string('status')->default('pending');

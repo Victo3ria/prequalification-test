@@ -9,80 +9,140 @@ use Illuminate\Support\Facades\Storage;
 class PrequalificationController extends Controller
 {
     /**
-     * Show the application form.
+     * Show the application form for suppliers.
      */
-    public function showApplicationForm()
+    public function showPrequalificationForm()
     {
-        // No applications are fetched here anymore since the list is on a separate page.
-        return view('prequalification.applications');
+        return view('prequalification.form');
     }
 
     /**
      * Store a new prequalification application.
      */
-    public function storeApplication(Request $request)
+    public function submitApplication(Request $request)
     {
-        $request->validate([
+        $validatedData = $request->validate([
             'companyName' => 'required|string|max:255',
             'contactPerson' => 'required|string|max:255',
             'email' => 'required|email|max:255',
             'category' => 'required|string|max:255',
-            'document' => 'nullable|mimes:pdf|max:2048',
+            'document' => 'required|file|mimes:pdf,doc,docx|max:2048', // 2MB max
         ]);
 
-        $documentPath = null;
-        if ($request->hasFile('document')) {
-            $documentPath = $request->file('document')->store('documents', 'public');
-        }
+        $path = $request->file('document')->store('documents', 'public');
 
         PrequalificationApplication::create([
-            'companyName' => $request->companyName,
-            'contactPerson' => $request->contactPerson,
-            'email' => $request->email,
-            'category' => $request->category,
-            'document_path' => $documentPath,
-            'status' => 'pending',
+            'companyName' => $validatedData['companyName'],
+            'contactPerson' => $validatedData['contactPerson'],
+            'email' => $validatedData['email'],
+            'category' => $validatedData['category'],
+            'document_path' => $path,
+            'status' => 'pending'
         ]);
 
-        return redirect()->route('prequalification.show')->with('success', 'Application submitted successfully!');
+        return redirect()->route('prequalification.success');
     }
 
     /**
-     * Show a list of all pending applications.
+     * Show the success page after application submission.
      */
-    public function showPendingApplications()
+    public function showSuccessPage()
     {
-        $applications = PrequalificationApplication::where('status', 'pending')->get();
-        return view('prequalification.pending', compact('applications'));
+        return view('prequalification.success');
     }
 
     /**
-     * Show a detailed view of a specific application.
+     * Show the admin dashboard with application counts.
      */
-    public function showDetailedApplication(PrequalificationApplication $application)
+    public function showAdminDashboard()
     {
-        return view('prequalification.show', compact('application'));
+        // Fetch all applications and categorize them by status
+        $applications = PrequalificationApplication::all();
+        $pendingCount = $applications->where('status', 'pending')->count();
+        $approvedCount = $applications->where('status', 'approved')->count();
+        $rejectedCount = $applications->where('status', 'rejected')->count();
+
+        return view('prequalification.admin-dashboard', compact('applications', 'pendingCount', 'approvedCount', 'rejectedCount'));
     }
 
     /**
-     * Approve a prequalification application.
+     * Show the detailed view for a single supplier application.
      */
-    public function approveApplication(PrequalificationApplication $application)
+    public function reviewApplication($id)
     {
-        $application->status = 'approved';
+        // Find the application by its ID
+        $application = PrequalificationApplication::findOrFail($id);
+
+        // Define a checklist of compliance requirements
+        $complianceChecklist = [
+            'Business Registration Certificate',
+            'Valid Tax Compliance Certificate',
+            'Proof of VAT/PIN registration',
+            'Audited Financial Statements (last 3 years)',
+            'Letter of reference from at least three clients',
+            'Compliance with national labor and environmental laws'
+        ];
+
+        // Return the view, passing the application data and checklist
+        return view('prequalification.supplier-details', compact('application', 'complianceChecklist'));
+    }
+
+    /**
+     * Update a supplier's status (approved/rejected) and redirect to dashboard.
+     */
+    public function updateStatus(Request $request, $id)
+    {
+        // Validate the incoming request for the status field
+        $request->validate([
+            'status' => 'required|in:approved,rejected',
+        ]);
+        
+        // Find the application or fail
+        $application = PrequalificationApplication::findOrFail($id);
+        
+        // Update the status based on the form input
+        $application->status = $request->input('status');
         $application->save();
 
-        return redirect()->route('prequalification.show.detailed', $application->id)->with('success', 'Application approved successfully.');
+        // Redirect back to the admin dashboard with a success message
+        return redirect()->route('admin.dashboard')->with('success', 'Application status updated successfully!');
     }
 
     /**
-     * Reject a prequalification application.
+     * Download the supporting document for a supplier application.
      */
-    public function rejectApplication(PrequalificationApplication $application)
+    public function downloadDocument($id)
     {
-        $application->status = 'rejected';
-        $application->save();
+        $application = PrequalificationApplication::findOrFail($id);
 
-        return redirect()->route('prequalification.show.detailed', $application->id)->with('success', 'Application rejected.');
+        if ($application->document_path) {
+            if (Storage::disk('public')->exists($application->document_path)) {
+                return Storage::disk('public')->download($application->document_path);
+            }
+        }
+
+        return redirect()->back()->with('error', 'Document not found.');
+    }
+
+    /**
+     * Handle the supplier's request to view their application by email.
+     */
+    public function viewApplicationsByEmail(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email|max:255',
+        ]);
+
+        $applications = PrequalificationApplication::where('email', $request->input('email'))->get();
+
+        return view('prequalification.supplier-applications', compact('applications'));
+    }
+
+    /**
+     * Show the form for a supplier to check their application status.
+     */
+    public function showTrackApplicationForm()
+    {
+        return view('prequalification.track-application');
     }
 }
