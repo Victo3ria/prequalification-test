@@ -26,7 +26,14 @@ class PrequalificationApplication extends Model
         'contactPerson',
         'email',
         'category',
-        'document_path',
         'status',
     ];
+
+    /**
+     * Get the documents for the prequalification application.
+     */
+    public function documents()
+    {
+        return $this->hasMany(ApplicationDocument::class);
+    }
 }
